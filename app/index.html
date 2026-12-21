@@ -23,6 +23,11 @@
   .small { font-size: 13px; color: #b9c8da; }
   .err { color: #ffb4a8; min-height: 1.2em; font-size: 14px; }
   [hidden] { display: none !important; }
+  body.framed { display: block; background: #fff; }
+  #frame { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #help { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: #1f3a5f; color: #fff;
+    padding: 8px 14px; border-radius: 999px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.25); transition: opacity .6s; white-space: nowrap; }
+  #help a { color: #9fe0b8; }
 </style>
 </head>
 <body>
@@ -83,9 +88,20 @@
     return;
   }
   if (!navigator.onLine) { $("offline").hidden = false; return; }
-  $("opening").hidden = false;
   $("openBtn").href = url;
-  location.replace(url);
+  // Show the ledger inside this page: full-screen, and without Google's Apps Script banner.
+  // ?direct opens it in the browser instead (for signing in to Google, or if the frame won't load).
+  if (/[?&]direct\b/.test(location.search)) { $("opening").hidden = false; location.replace(url); return; }
+  document.body.classList.add("framed");
+  document.querySelector(".box").hidden = true;
+  var f = document.createElement("iframe");
+  f.id = "frame"; f.src = url; f.title = "Household Ledger";
+  f.allow = "camera; clipboard-read; clipboard-write; fullscreen";
+  document.body.appendChild(f);
+  var help = document.createElement("div");
+  help.id = "help"; help.innerHTML = 'Blank or asking you to sign in? <a href="' + url.replace(/"/g, "") + '">Open it directly</a>';
+  document.body.appendChild(help);
+  setTimeout(function () { help.style.opacity = "0"; setTimeout(function () { help.remove(); }, 700); }, 7000);
 })();
 </script>
 </body>
