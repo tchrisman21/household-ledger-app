@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Household Ledger</title>
+<meta name="theme-color" content="#1f3a5f">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #1f3a5f; color: #fff; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .box { width: min(420px, 90vw); text-align: center; }
+  img { width: 96px; height: 96px; border-radius: 22px; }
+  h1 { font-size: 22px; margin: 14px 0 6px; }
+  p { margin: 8px 0; color: #d7e2ef; }
+  input { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; border: 0; font-size: 15px; margin: 12px 0 6px; }
+  button, a.btn { display: inline-block; background: #4caf78; color: #fff; border: 0; border-radius: 10px; padding: 12px 20px;
+    font-size: 16px; font-weight: 600; text-decoration: none; cursor: pointer; margin-top: 8px; }
+  .small { font-size: 13px; color: #b9c8da; }
+  .err { color: #ffb4a8; min-height: 1.2em; font-size: 14px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div class="box">
+  <img src="icon-192.png" alt="">
+  <h1>Household Ledger</h1>
+
+  <div id="opening" hidden>
+    <p>Opening your ledger…</p>
+    <a class="btn" id="openBtn" href="#">Open</a>
+    <p class="small"><a href="?setup" style="color:#b9c8da">Change the ledger address</a></p>
+  </div>
+
+  <div id="offline" hidden>
+    <p>You're offline. Your ledger needs an internet connection.</p>
+    <button type="button" onclick="location.reload()">Try again</button>
+  </div>
+
+  <form id="setup" hidden>
+    <p>Paste your ledger's web app address (the "Ledger" deployment that ends in <b>/exec</b>).
+      It's saved only on this phone.</p>
+    <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
+    <div class="err" id="err"></div>
+    <button type="submit">Save and open</button>
+    <p class="small">Then use Chrome's ⋮ menu → <b>Install app</b> (or <b>Add to Home screen</b>) to put Household Ledger in your app drawer.</p>
+  </form>
+</div>
+<script>
+(function () {
+  var KEY = "hl.ledgerUrl";
+  var ok = function (u) { return /^https:\/\/script\.google\.com\/(a\/[^\/]+\/)?macros\/s\/[A-Za-z0-9_-]+\/exec(\?.*)?$/.test(u || ""); };
+  var get = function () { try { return localStorage.getItem(KEY); } catch (e) { return null; } };
+  var set = function (u) { try { localStorage.setItem(KEY, u); return true; } catch (e) { return false; } };
+  var $ = function (id) { return document.getElementById(id); };
+
+  // A setup link can carry the address after "#u=". The part after # never leaves this phone.
+  var m = /[#&]u=([^&]+)/.exec(location.hash);
+  if (m) {
+    var fromLink = decodeURIComponent(m[1]);
+    if (ok(fromLink)) set(fromLink);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+
+  window.addEventListener("hashchange", function () { if (/[#&]u=/.test(location.hash)) location.reload(); });
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+
+  var url = get(), wantSetup = /[?&]setup\b/.test(location.search);
+  if (!url || wantSetup) {
+    $("setup").hidden = false;
+    if (url) $("url").value = url;
+    $("setup").onsubmit = function (e) {
+      e.preventDefault();
+      var u = $("url").value.trim();
+      if (!ok(u)) { $("err").textContent = "That doesn't look like a web app address. It should start with https://script.google.com/macros/s/ and end in /exec."; return; }
+      if (!set(u)) { $("err").textContent = "This browser wouldn't save the address. Try again outside private browsing."; return; }
+      location.replace(u);
+    };
+    return;
+  }
+  if (!navigator.onLine) { $("offline").hidden = false; return; }
+  $("opening").hidden = false;
+  $("openBtn").href = url;
+  location.replace(url);
+})();
+</script>
+</body>
+</html>
