@@ -28,6 +28,14 @@
   #help { position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); background: #1f3a5f; color: #fff;
     padding: 8px 14px; border-radius: 999px; font-size: 13px; box-shadow: 0 2px 10px rgba(0,0,0,.25); transition: opacity .6s; white-space: nowrap; }
   #help a { color: #9fe0b8; }
+  #splash { position: fixed; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #1f3a5f; color: #fff; transition: opacity .35s; }
+  #splash.gone { opacity: 0; pointer-events: none; }
+  #splash img { width: 88px; height: 88px; border-radius: 20px; }
+  #splash .t { margin-top: 14px; font-size: 17px; font-weight: 600; }
+  #splash .s { margin-top: 4px; font-size: 13px; color: #b9c8da; min-height: 1.2em; }
+  .spin { width: 30px; height: 30px; margin-top: 18px; border: 3px solid rgba(255,255,255,.25); border-top-color: #4caf78; border-radius: 50%; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
 </style>
 </head>
 <body>
@@ -97,11 +105,27 @@
   var f = document.createElement("iframe");
   f.id = "frame"; f.src = url; f.title = "Household Ledger";
   f.allow = "camera; clipboard-read; clipboard-write; fullscreen";
+  // Loading screen until the ledger says its first page is on screen (or a fallback timer runs out).
+  var sp = document.createElement("div");
+  sp.id = "splash";
+  sp.innerHTML = '<img src="icon-192.png" alt=""><div class="t">Loading your ledger\u2026</div><div class="s" id="spMsg"></div><div class="spin"></div>';
+  document.body.appendChild(sp);
   document.body.appendChild(f);
-  var help = document.createElement("div");
-  help.id = "help"; help.innerHTML = 'Blank or asking you to sign in? <a href="' + url.replace(/"/g, "") + '">Open it directly</a>';
-  document.body.appendChild(help);
-  setTimeout(function () { help.style.opacity = "0"; setTimeout(function () { help.remove(); }, 700); }, 7000);
+  var done = false, hide = function () {
+    if (done) return; done = true; sp.classList.add("gone"); setTimeout(function () { sp.remove(); }, 400);
+  };
+  window.addEventListener("message", function (e) {
+    if (/^https:\/\/[a-z0-9-]+\.googleusercontent\.com$/.test(e.origin) && e.data && e.data.hl === "ready") hide();
+  });
+  f.addEventListener("load", function () { setTimeout(hide, 9000); });   // an older ledger that doesn't say "ready"
+  setTimeout(function () { var m = $("spMsg"); if (m && !done) m.textContent = "Still loading \u2014 Google can take a moment to start it."; }, 6000);
+  setTimeout(function () {
+    if (done) return; hide();
+    var help = document.createElement("div");
+    help.id = "help"; help.innerHTML = 'Blank or asking you to sign in? <a href="' + url.replace(/"/g, "") + '">Open it directly</a>';
+    document.body.appendChild(help);
+    setTimeout(function () { help.style.opacity = "0"; setTimeout(function () { help.remove(); }, 700); }, 8000);
+  }, 25000);
 })();
 </script>
 </body>
