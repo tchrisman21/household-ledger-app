@@ -82,6 +82,9 @@
   window.addEventListener("hashchange", function () { if (/[#&]u=/.test(location.hash)) location.reload(); });
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
 
+  // Connected to the faster version? Go straight there. ?regular, ?setup and ?direct still open the regular one.
+  var fast = false; try { fast = localStorage.getItem("hl.fast") === "1"; } catch (e) {}
+  if (fast && !m && !/[?&](regular|setup|direct)\b/.test(location.search)) { location.replace("fast/"); return; }
   var url = get(), wantSetup = /[?&]setup\b/.test(location.search);
   if (!url || wantSetup) {
     $("setup").hidden = false;

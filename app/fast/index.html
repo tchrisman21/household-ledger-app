@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://*.googleusercontent.com https://drive.google.com; connect-src 'self' blob: https://script.google.com https://script.googleusercontent.com https://cdn.jsdelivr.net; object-src 'none'; base-uri 'self'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#1f4e8c">
+<title>Household Ledger</title>
+<link rel="manifest" href="../manifest.webmanifest">
+<link rel="icon" href="../icon-192.png">
+<link rel="apple-touch-icon" href="../icon-192.png">
+<style id="openerCss">
+  body.opener { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #1f3a5f; color: #fff; font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .opener .box { width: min(420px, 90vw); text-align: center; } .opener img { width: 88px; height: 88px; border-radius: 20px; } .opener h1 { font-size: 22px; margin: 14px 0 6px; } .opener p { margin: 8px 0; color: #d7e2ef; }
+  .opener button, .opener a.btn { display: inline-block; background: #4caf78; color: #fff; border: 0; border-radius: 10px; padding: 12px 20px; font: 600 16px system-ui; text-decoration: none; cursor: pointer; margin-top: 10px; } .opener button[disabled] { opacity: .6; }
+  .opener label { display: block; text-align: left; margin: 14px 0; } .opener input[type=text] { width: 100%; box-sizing: border-box; padding: 12px; border-radius: 10px; border: 0; font-size: 16px; margin-top: 4px; } .opener .ck { display: flex; gap: 10px; align-items: flex-start; } .opener .ck input { margin-top: 4px; width: 18px; height: 18px; flex: none; }
+  .opener .small { font-size: 13px; color: #b9c8da; display: block; } .opener .err { color: #ffb4a8; min-height: 1.2em; } .opener a { color: #b9c8da; } .opener [hidden] { display: none !important; }
+  .opener .spin { width: 30px; height: 30px; margin: 18px auto 0; border: 3px solid rgba(255,255,255,.25); border-top-color: #4caf78; border-radius: 50%; animation: opspin .8s linear infinite; } @keyframes opspin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body class="opener">
+<div class="box">
+  <img src="../icon-192.png" alt=""><h1>Household Ledger</h1>
+  <div id="wait"><p id="msg">Opening…</p><div class="spin"></div></div>
+  <form id="link" hidden>
+    <p>Connect this device to your ledger.</p>
+    <label>Name for this device<input type="text" id="name" maxlength="40" autocomplete="off"></label>
+    <label class="ck"><input type="checkbox" id="keep" checked><span>Keep a copy on this device<span class="small">Your ledger opens right away, even offline. Leave this off on a shared computer.</span></span></label>
+    <button id="go">Connect</button>
+  </form>
+  <div id="none" hidden>
+    <p>This device isn't connected yet.</p><p class="small">In your regular ledger, go to Settings, find “Faster version”, and tap “Connect this device”.</p>
+    <a class="btn" href="../?regular">Open my regular ledger</a>
+  </div>
+  <p class="err" id="err" role="alert"></p>
+</div>
+<script src="fast.js"></script>
+</body>
+</html>

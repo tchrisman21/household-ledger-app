@@ -1,6 +1,6 @@
 // Keeps the launcher page and icons on the phone so the app opens even on a bad connection.
-var CACHE = "ledger-launcher-v3";
-var FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png"];
+var CACHE = "ledger-launcher-v4";
+var FILES = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "icon-maskable-512.png", "fast/", "fast/index.html", "fast/fast.js"];
 self.addEventListener("install", function (e) {
   e.waitUntil(caches.open(CACHE).then(function (c) { return c.addAll(FILES); }).then(function () { return self.skipWaiting(); }));
 });
@@ -11,6 +11,11 @@ self.addEventListener("activate", function (e) {
 });
 self.addEventListener("fetch", function (e) {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
+  if (/\/app\/fast\//.test(new URL(e.request.url).pathname)) {   // open at once from this device, and refresh it for next time
+    var fresh = fetch(e.request, { cache: "no-cache" }).then(function (r) { if (r.ok) { var c2 = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, c2); }); } return r; });
+    e.waitUntil(fresh.catch(function () {}));
+    e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(function (r) { return r || fresh; })); return;
+  }
   e.respondWith(fetch(e.request).then(function (r) {
     var copy = r.clone(); caches.open(CACHE).then(function (c) { c.put(e.request, copy); }); return r;
   }).catch(function () { return caches.match(e.request, { ignoreSearch: true }).then(function (r) { return r || caches.match("index.html"); }); }));
