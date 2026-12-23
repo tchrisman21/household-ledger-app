@@ -14,10 +14,26 @@
 
   // ── Asking the ledger ──
   var conn = null, copy = null, gone = false;
-  function ask(to, body) {   // plain text, no cookies: the key in the request is the only thing that identifies this device
-    return fetch("https://script.google.com/macros/s/" + to + "/exec", { method: "POST", body: JSON.stringify(body), credentials: "omit", redirect: "follow", referrerPolicy: "no-referrer" })
-      .then(function (r) { if (!r.ok) throw new Error("Google didn't answer (" + r.status + ")"); return r.text(); })
-      .then(function (t) { var j; try { j = JSON.parse(t); } catch (e) { throw new Error("Google didn't answer properly. Try again in a minute."); } if (j.denied) { disconnected(); throw new Error("This device isn't connected any more."); } if (j.error) throw new Error(j.error); return j.ok; });
+  var OWN = /^[a-z0-9][a-z0-9-]{0,62}\.vercel\.app$/, SCRIPT = /^[A-Za-z0-9_-]{20,200}$/;   // the only two kinds of place a ledger can be
+  function post(to, text) {   // plain text, no cookies: the key in the request is the only thing that identifies this device
+    var own = OWN.test(to); if (!own && !SCRIPT.test(to)) return Promise.reject(new Error("That ledger address isn't right."));
+    return fetch(own ? "https://" + to + "/api/ledger" : "https://script.google.com/macros/s/" + to + "/exec", { method: "POST", body: text, credentials: "omit", redirect: own ? "error" : "follow", referrerPolicy: "no-referrer" })
+      .then(function (r) { if (!r.ok) throw new Error((own ? "Your server" : "Google") + " didn't answer (" + r.status + ")"); return r.text(); })
+      .then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error((own ? "Your server" : "Google") + " didn't answer properly. Try again in a minute."); } });
+  }
+  var PIECE = 1e6;   // characters: small enough for your server even if every one takes three bytes
+  function send(to, body) {
+    var text = JSON.stringify(body); if (!OWN.test(to) || text.length <= PIECE) return post(to, text);
+    delete body.device; text = JSON.stringify(body); var id = Math.random().toString(36).slice(2, 12), of = Math.ceil(text.length / PIECE);   // a big upload goes in pieces
+    var next = function (n) { return post(to, JSON.stringify({ device: conn.token, chunk: { id: id, n: n, of: of, data: text.slice(n * PIECE, (n + 1) * PIECE) } })).then(function (j) { return n === of - 1 || j.error || j.denied || j.moved ? j : next(n + 1); }); };
+    return next(0);
+  }
+  function ask(to, body, again) {
+    var kept = again ? null : Object.assign({}, body);
+    return send(to, body).then(function (j) {
+      if (j.moved && kept && conn && (OWN.test(j.moved) || SCRIPT.test(j.moved))) { conn.to = j.moved; return put("conn", conn).then(function () { return ask(j.moved, kept, true); }); }   // the ledger itself says where it went
+      if (j.denied) { disconnected(); throw new Error("This device isn't connected any more."); } if (j.error) throw new Error(j.error); if (j.moved) throw new Error("Your ledger is being moved. Try again in a minute."); return j.ok;
+    });
   }
   var call = function (fn, arg) { return ask(conn.to, { device: conn.token, fn: fn, arg: arg }); };
   function disconnected() { if (gone) return; gone = true; flag(false); wipe().catch(function () {}).then(function () { location.replace(location.pathname); }); }
@@ -87,7 +103,7 @@
 
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("../sw.js").catch(function () {});
   window.addEventListener("hashchange", function () { if (/^#connect=/.test(location.hash)) location.reload(); });
-  var m = /^#connect=([A-Za-z0-9_-]{20,200})\.([a-f0-9]{64})$/.exec(location.hash);
+  var m = /^#connect=([A-Za-z0-9_-]{20,200}|[a-z0-9-]{1,63}\.vercel\.app)\.([a-f0-9]{64})$/.exec(location.hash);
   if (m) {   // the part after # never leaves this browser, and it's cleared from the address right away
     history.replaceState(null, "", location.pathname); show("link"); $id("name").value = guessName();
     $id("link").onsubmit = function (e) {
