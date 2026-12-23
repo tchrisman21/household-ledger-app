@@ -91,12 +91,12 @@
     if (!h.build || h.build === app.build) return;
     return (ready === h.build ? Promise.resolve() : call("files").then(function (f) { return put("app", f).then(function () { ready = f.build; }); })).then(function () { if (!touched && quiet()) location.reload(); else offer(); });
   }
-  function quiet() { var m = $id("modal"); return !pendingSaves() && !(m && !m.classList.contains("hidden") && m.innerHTML); }
+  function quiet() { var m = $id("modal"); return !pendingSaves() && !(window.hlBusy && window.hlBusy()) && !(m && !m.classList.contains("hidden") && m.innerHTML); }
   function offer() {   // stays until it's used, so an update is never missed
     if ($id("hlNew")) return; var b = document.createElement("div"); b.id = "hlNew"; b.setAttribute("role", "status");
     b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:99999;display:flex;gap:12px;align-items:center;background:#14532d;color:#fff;border-radius:12px;padding:10px 12px 10px 16px;font:14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);width:max-content;max-width:92vw";
     b.innerHTML = "<span>A new version is ready.</span><button type='button' style='border:0;border-radius:8px;padding:8px 14px;font:600 14px system-ui;background:#fff;color:#14532d;cursor:pointer'>Update now</button>";
-    b.lastChild.onclick = function () { if (pendingSaves()) { toast("One moment, your last change is still saving."); return; } location.reload(); }; document.body.appendChild(b);
+    b.lastChild.onclick = function () { if (pendingSaves() || (window.hlBusy && window.hlBusy())) { toast("One moment, something is still saving."); return; } location.reload(); }; document.body.appendChild(b);
   }
   function lookAgain(app) {   // an app left open for days still notices
     if (document.hidden) return; touched = false; if (Date.now() - looked < 60000 || typeof BOOT === "undefined" || !BOOT) return; looked = Date.now();
