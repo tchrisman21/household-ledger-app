@@ -61,6 +61,60 @@
     disconnect: function () { return call("off").catch(function () {}).then(disconnected); }
   };
 
+  // ── The lock: this device's fingerprint, face or screen lock ──
+  // Asked before anything is read from this device or fetched, and again after you've been away. The fingerprint never leaves the phone: the browser only says it was you.
+  var here = location.hostname, seen = 0, asking = null, SS = { get: function (k) { try { return +sessionStorage.getItem(k) || 0; } catch (e) { return 0; } }, set: function (k, v) { try { sessionStorage.setItem(k, v); } catch (e) { /* */ } } };
+  var rand = function (n) { return crypto.getRandomValues(new Uint8Array(n)); }, b64 = function (b) { return btoa(String.fromCharCode.apply(null, new Uint8Array(b))); }, un64 = function (t) { return Uint8Array.from(atob(t), function (c) { return c.charCodeAt(0); }); };
+  var locks = function () { return !!(conn && conn.lock); }, wait = function () { return (conn.lock.after || 0) * 60000; }, active = function () { if (locks() && !$id("hlLock")) { seen = Date.now(); SS.set("hl.seen", seen); } };
+  function canLock() { try { return window.PublicKeyCredential && PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable ? PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(function () { return false; }) : Promise.resolve(false); } catch (e) { return Promise.resolve(false); } }
+  function itsYou() {   // one question at a time
+    if (asking) return asking;
+    asking = navigator.credentials.get({ publicKey: { challenge: rand(32), rpId: here, timeout: 60000, userVerification: "required", allowCredentials: [{ type: "public-key", id: un64(conn.lock.id), transports: ["internal"] }] } })
+      .then(function (c) { if (!c || b64(c.rawId) !== conn.lock.id || !(new Uint8Array(c.response.authenticatorData)[32] & 4)) throw new Error("That didn't check out."); });   // 4: the person was checked, not only a tap
+    var end = function () { asking = null; }; asking.then(end, end); return asking;
+  }
+  function cover() {
+    if ($id("hlLock")) return $id("hlLock"); if (!$id("hlLockCss")) { var c = document.createElement("style"); c.id = "hlLockCss"; c.textContent = "html.hl-locked body>*:not(#hlLock){visibility:hidden!important}html.hl-locked{overflow:hidden}#hlLock{position:fixed;inset:0;z-index:2147483647;background:#1f3a5f;color:#fff;font:16px/1.45 system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;box-sizing:border-box}#hlLock img{width:88px;height:88px;border-radius:20px}#hlLock h1{font-size:22px;margin:14px 0 18px;color:#fff}#hlLock button{display:block;margin:0 auto;border:0;cursor:pointer;font:600 17px system-ui}#hlLock .go{background:#4caf78;color:#0b2415;border-radius:12px;padding:15px 30px;min-width:220px}#hlLock .alt{background:none;color:#d7e2ef;font-size:14px;padding:14px;margin-top:22px;text-decoration:underline}#hlLock p{min-height:1.4em;margin:14px auto 0;max-width:320px;color:#ffd2c9}#hlLock .q{color:#d7e2ef}"; document.head.appendChild(c); }
+    var d = document.createElement("div"); d.id = "hlLock"; d.setAttribute("role", "dialog"); d.setAttribute("aria-label", "Household Ledger is locked"); d.innerHTML = '<div><img src="../icon-192.png" alt=""><h1>Household Ledger is locked</h1><button type="button" class="go">Unlock</button><p role="alert"></p><button type="button" class="alt">Can\u2019t unlock?</button></div>';
+    document.documentElement.classList.add("hl-locked"); document.body.appendChild(d); return d;
+  }
+  function uncover() { var d = $id("hlLock"); if (d) d.remove(); document.documentElement.classList.remove("hl-locked"); }
+  var locked = null;
+  function lock() {   // finishes when you've unlocked it
+    if (locked) return locked; var d = cover(), msg = d.querySelector("p"), go = d.querySelector(".go"), alt = d.querySelector(".alt");
+    locked = new Promise(function (yes) {
+      var tryIt = function (quiet) { go.disabled = true; msg.textContent = ""; return itsYou().then(function () { locked = null; uncover(); active(); yes(); }, function () { go.disabled = false; if (!quiet) msg.textContent = "Not unlocked. Tap Unlock to try again."; }); };
+      go.onclick = function () { tryIt(false); };
+      alt.onclick = function () {
+        if (alt.dataset.sure) { alt.disabled = true; alt.textContent = "Removing\u2026"; call("off").catch(function () {}).then(disconnected); return; }
+        alt.dataset.sure = 1; msg.className = "q"; msg.textContent = "You can take the ledger off this device and connect it again from your regular ledger. Nothing in your ledger is lost."; alt.textContent = "Take it off this device";
+      };
+      if (!document.hidden) tryIt(true); else document.addEventListener("visibilitychange", function once() { if (document.hidden) return; document.removeEventListener("visibilitychange", once); if (locked) tryIt(true); });
+    });
+    return locked;
+  }
+  function stillYou() { var t = Date.now(), upd = SS.get("hl.update"); SS.set("hl.update", 0); return t - upd < 20000 || (wait() > 0 && t - SS.get("hl.seen") < wait()); }   // reopening by itself for an update, or back within the time you chose
+  function watchLock() {
+    setInterval(function () { if (!document.hidden) active(); }, 5000);
+    document.addEventListener("visibilitychange", function () {
+      if (!locks() || locked || asking) return;
+      if (document.hidden) { active(); cover(); return; }   // covered while it's away
+      if (Date.now() - seen < wait()) { uncover(); active(); } else lock();
+    });
+  }
+  var again = function () { if (locks() && !locked) SS.set("hl.update", Date.now()); location.reload(); };
+  window.__fast.lock = {
+    can: canLock, on: locks, after: function () { return locks() ? conn.lock.after || 0 : 0; },
+    set: function (on) {
+      if (!on) return (locks() ? itsYou() : Promise.resolve()).then(function () { delete conn.lock; return put("conn", conn); });
+      return navigator.credentials.create({ publicKey: { rp: { id: here, name: "Household Ledger" }, user: { id: rand(16), name: "This device", displayName: "Household Ledger" }, challenge: rand(32), timeout: 60000, attestation: "none",
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }], authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required", residentKey: "discouraged" } } })
+        .then(function (c) { conn.lock = { id: b64(c.rawId), after: 1 }; return itsYou().then(function () { return put("conn", conn); }, function (e) { delete conn.lock; throw e; }); }).then(active);   // only on once it has opened it
+    },
+    setAfter: function (min) { if (!locks()) return Promise.resolve(); conn.lock.after = [0, 1, 5, 15].indexOf(+min) < 0 ? 1 : +min; return put("conn", conn); },
+    now: function () { if (locks()) lock(); }
+  };
+
   // ── Running the app ──
   function runApp(app) {
     var doc = new DOMParser().parseFromString(app.html, "text/html"), scripts = Array.prototype.slice.call(doc.querySelectorAll("script"));
@@ -89,14 +143,14 @@
   var ready = null, looked = Date.now();   // the newest version, once it's on this device
   function newer(h, app) {
     if (!h.build || h.build === app.build) return;
-    return (ready === h.build ? Promise.resolve() : call("files").then(function (f) { return put("app", f).then(function () { ready = f.build; }); })).then(function () { if (!touched && quiet()) location.reload(); else offer(); });
+    return (ready === h.build ? Promise.resolve() : call("files").then(function (f) { return put("app", f).then(function () { ready = f.build; }); })).then(function () { if (!touched && !locked && quiet()) again(); else offer(); });
   }
   function quiet() { var m = $id("modal"); return !pendingSaves() && !(window.hlBusy && window.hlBusy()) && !(m && !m.classList.contains("hidden") && m.innerHTML); }
   function offer() {   // stays until it's used, so an update is never missed
     if ($id("hlNew")) return; var b = document.createElement("div"); b.id = "hlNew"; b.setAttribute("role", "status");
     b.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));z-index:99999;display:flex;gap:12px;align-items:center;background:#14532d;color:#fff;border-radius:12px;padding:10px 12px 10px 16px;font:14px system-ui,sans-serif;box-shadow:0 6px 24px rgba(0,0,0,.35);width:max-content;max-width:92vw";
     b.innerHTML = "<span>A new version is ready.</span><button type='button' style='border:0;border-radius:8px;padding:8px 14px;font:600 14px system-ui;background:#fff;color:#14532d;cursor:pointer'>Update now</button>";
-    b.lastChild.onclick = function () { if (pendingSaves() || (window.hlBusy && window.hlBusy())) { toast("One moment, something is still saving."); return; } location.reload(); }; document.body.appendChild(b);
+    b.lastChild.onclick = function () { if (pendingSaves() || (window.hlBusy && window.hlBusy())) { toast("One moment, something is still saving."); return; } again(); }; document.body.appendChild(b);
   }
   function lookAgain(app) {   // an app left open for days still notices
     if (document.hidden) return; touched = false; if (Date.now() - looked < 60000 || typeof BOOT === "undefined" || !BOOT) return; looked = Date.now();
@@ -109,7 +163,7 @@
       if (!app) show("wait", "Getting your ledger ready. This is only slow the first time…");
       return (app ? Promise.resolve(app) : call("files").then(function (f) { return put("app", f).then(function () { return f; }); })).then(function (a) {
         var used = !!copy; bootFromCopy = used; runApp(a); setTimeout(function () { catchUp(a, used); }, 300);
-        setInterval(saveCopy, 5000); document.addEventListener("visibilitychange", function () { lookAgain(a); }); document.addEventListener("visibilitychange", function () { if (document.hidden) saveCopy(); });
+        watchLock(); setInterval(saveCopy, 5000); document.addEventListener("visibilitychange", function () { lookAgain(a); }); document.addEventListener("visibilitychange", function () { if (document.hidden) saveCopy(); });
       });
     });
   }
@@ -131,6 +185,6 @@
   }
   get("conn").then(function (c) {
     conn = c; if (!c) { flag(false); return show("none"); }
-    flag(true); return open();
+    flag(true); if (locks() && !stillYou()) return lock().then(open); active(); return open();
   }).catch(function (e) { if ($id("wait")) { $id("wait").hidden = true; fail((navigator.onLine ? e.message : "You're offline, and there's no saved copy on this device.") + " "); var a = document.createElement("a"); a.href = "../?regular"; a.textContent = "Open my regular ledger"; $id("err").appendChild(a); } });
 })();
