@@ -36,7 +36,7 @@
     });
   }
   var call = function (fn, arg) { return ask(conn.to, { device: conn.token, fn: fn, arg: arg }); };
-  function disconnected() { if (gone) return; gone = true; flag(false); wipe().catch(function () {}).then(function () { location.replace(location.pathname); }); }
+  function disconnected() { if (gone) return; gone = true; flag(false); if (window.__fast.push.can()) window.__fast.push.off().catch(function () {}); wipe().catch(function () {}).then(function () { location.replace(location.pathname); }); }
 
   // The app talks to Google through google.script.run; here the same calls go through ask().
   var bootFromCopy = false;
@@ -114,6 +114,21 @@
     setAfter: function (min) { if (!locks()) return Promise.resolve(); conn.lock.after = [0, 1, 5, 15].indexOf(+min) < 0 ? 1 : +min; return put("conn", conn); },
     now: function () { if (locks()) lock(); }
   };
+
+  // ── Pop-up alerts on this device ──
+  var worker = function () { return Promise.race([navigator.serviceWorker.ready, new Promise(function (_, no) { setTimeout(function () { no(new Error("The app isn't fully set up on this device yet. Close it, open it again, and try once more.")); }, 8000); })]); };
+  var subNow = function () { return worker().then(function (w) { return w.pushManager.getSubscription(); }); };
+  window.__fast.push = {
+    can: function () { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; },
+    state: function () { return Notification.permission; }, has: function () { return subNow().then(function (s) { return !!s; }, function () { return false; }); },
+    on: function (getKey, tell) {
+      return Notification.requestPermission().then(function (p) { if (p !== "granted") throw new Error("Notifications weren't allowed, so pop-ups stay off."); return Promise.all([getKey(), worker(), subNow()]); })
+        .then(function (r) { return (r[2] ? r[2].unsubscribe() : Promise.resolve()).then(function () { return r[1].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: r[0] }); }); })
+        .then(function (s) { var j = s.toJSON(); return tell({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }).catch(function (e) { return s.unsubscribe().then(function () { throw e; }); }); });
+    },
+    off: function () { return subNow().then(function (s) { return s && s.unsubscribe(); }); }
+  };
+  if ("serviceWorker" in navigator) navigator.serviceWorker.addEventListener("message", function (e) { var u = e.data && e.data.go; if (typeof u === "string" && /^#\/[a-z]*$/.test(u)) location.hash = u; });
 
   // ── Running the app ──
   function runApp(app) {
